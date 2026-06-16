@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StudyFlow — PWA 생산성 커널</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#131A26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #131A26;
+    --bg-soft: #1B2636;
+    --surface: #F9F7F1;
+    --ink: #222222;
+    --ink-soft: #636E7E;
+    --line: rgba(249,247,241,0.1);
+    --amber: #E8A33D;
+    --sage: #6B8E76;
+    --coral: #CD5C4C;
+    --slot-color: var(--amber);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--surface);
+    font-family: 'Noto Sans KR', sans-serif;
+    min-height: 100vh;
+    transition: background 1.5s ease;
+  }
+  body.slot-active {
+    background: linear-gradient(165deg, var(--bg) 0%, color-mix(in srgb, var(--slot-color) 10%, var(--bg)) 100%);
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 80px; }
+
+  /* ---------- HEADER DASHBOARD ---------- */
+  header.top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 32px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(249,247,241,0.03);
+    backdrop-filter: blur(8px);
+    position: relative;
+    overflow: hidden;
+  }
+  header.top::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 90% -20%, color-mix(in srgb, var(--slot-color) 25%, transparent), transparent 70%);
+    transition: background 1.5s ease;
+    pointer-events: none;
+  }
+  .clock-block { position: relative; z-index: 1; }
+  #clock {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(2.8rem, 7vw, 4.5rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  #clock .sec {
+    font-size: 0.4em;
+    color: var(--slot-color);
+    margin-left: 8px;
+    transition: color 1.5s ease;
+  }
+  #date-line {
+    margin-top: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    letter-spacing: 0.04em;
+  }
+  .status-block { position: relative; z-index: 1; text-align: right; }
+  .status-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--slot-color);
+    transition: color 1.5s ease;
+  }
+  #status-message { margin-top: 6px; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+  #status-sub { margin-top: 6px; font-size: 0.85rem; color: var(--ink-soft); }
+  
+  .perm-row { position: relative; z-index: 1; }
+  button { font-family: inherit; cursor: pointer; border: none; }
+  #btn-notification {
+    padding: 12px 22px;
+    border-radius: 999px;
+    background: var(--slot-color);
+    color: #131A26;
+    font-weight: 700;
+    font-size: 0.85rem;
+    transition: transform .2s ease, background 1.5s ease, opacity .3s;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+  #btn-notification:hover { transform: translateY(-2px); }
+  #btn-notification[data-state="granted"] { opacity: 0.5; cursor: default; }
+  #btn-notification[data-state="granted"]:hover { transform: none; }
+
+  /* ---------- INTERFACE LAYOUT ---------- */
+  main {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 24px;
+    margin-top: 24px;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: var(--radius);
+    padding: 28px 24px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+  }
+  .panel h2 {
+    margin: 0 0 6px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .panel .panel-sub { margin: 0 0 20px; font-size: 0.8rem; color: var(--ink-soft); }
+  .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  
+  .ghost-btn {
+    background: transparent;
+    border: 1px solid #D1C9B8;
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    transition: background .2s, border-color .2s;
+  }
+  .ghost-btn:hover { background: #EFE9DC; border-color: #BDB29A; }
+
+  /* TIMELINE COMPONENT */
+  #timeline-list { list-style: none; margin: 0; padding: 0; position: relative; }
+  #timeline-list::before {
+    content: "";
+    position: absolute;
+    left: 14px; top: 8px; bottom: 8px;
+    width: 2px;
+    background: #E8E2D5;
+  }
+  .tl-item { position: relative; padding: 16px 0 16px 42px; border-bottom: 1px solid #EDE8DC; }
+  .tl-item:last-child { border-bottom: none; }
+  .tl-item::before {
+    content: "";
+    position: absolute;
+    left: 8px; top: 20px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 3px solid #C4BBA7;
+    z-index: 2;
+    transition: all 0.3s ease;
+  }
+  .tl-item.is-now::before {
+    border-color: var(--slot-color);
+    background: var(--slot-color);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--slot-color) 30%, transparent);
+    animation: pulseGlow 2s infinite;
+  }
+  @keyframes pulseGlow {
+    0% { box-shadow: 0 0 0 0px color-mix(in srgb, var(--slot-color) 40%, transparent); }
+    70% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--slot-color) 0%, transparent); }
+    100% { box-shadow: 0 0 0 0px color-mix(in srgb, var(--slot-color) 0%, transparent); }
+  }
+  .tl-item.is-done { opacity: 0.4; }
+  .tl-time { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--ink-soft); }
+  .tl-name { font-weight: 700; margin-top: 4px; font-size: 1rem; }
+  .tl-tag {
+    display: inline-block; margin-top: 8px; font-size: 0.68rem; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px; background: #EFE9DC; color: var(--ink-soft);
+  }
+  .tl-now-label { font-size: 0.68rem; font-weight: 700; color: var(--slot-color); margin-left: 8px; transition: color 1.5s; }
+  .tl-del {
+    position: absolute; right: 0; top: 18px;
+    background: transparent; color: #BBB09B; font-size: 0.95rem;
+    padding: 6px; border-radius: 8px; transition: all .15s;
+  }
+  .tl-del:hover { color: var(--coral); background: #F3EAE7; }
+  .empty-note { font-size: 0.85rem; color: var(--ink-soft); padding: 24px 0; text-align: center; }
+
+  /* DYNAMIC MINI FORM */
+  .mini-form { display: none; margin-top: 16px; padding: 16px; background: #EFE9DC; border-radius: 12px; gap: 10px; }
+  .mini-form.open { display: grid; grid-template-columns: 1.4fr 0.9fr 0.9fr auto; gap: 10px; }
+  .mini-form input {
+    font-family: inherit; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid #D1C9B8; font-size: 0.85rem; background: #fff; color: var(--ink);
+  }
+  .mini-form button {
+    background: var(--ink); color: var(--surface); border-radius: 8px;
+    padding: 10px 16px; font-size: 0.8rem; font-weight: 700;
+  }
+  @media (max-width: 600px) { .mini-form.open { grid-template-columns: 1fr; } }
+
+  /* USER SCHEDULE CARDS */
+  #schedule-cards { display: flex; flex-direction: column; gap: 12px; }
+  .sched-card {
+    border: 1px solid #EDE8DC; border-left: 4px solid var(--sage);
+    border-radius: 12px; padding: 16px; display: flex;
+    justify-content: space-between; align-items: flex-start; gap: 12px;
+    background: rgba(249,247,241,0.5); transition: opacity 0.3s;
+  }
+  .sched-card.priority-high { border-left-color: var(--coral); }
+  .sched-card.priority-mid { border-left-color: var(--amber); }
+  .sched-card.is-past { opacity: 0.4; }
+  .sched-main .sname { font-weight: 700; font-size: 1rem; }
+  .sched-main .stime { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--ink-soft); margin-top: 4px; }
+  .sched-flags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .flag { font-size: 0.65rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #EFE9DC; color: var(--ink-soft); }
+  .flag.bell { background: #FDF0D5; color: #9E6C0F; }
+  .sched-del { background: transparent; color: #BBB09B; font-size: 1rem; padding: 4px; border-radius: 8px; flex-shrink: 0; }
+  .sched-del:hover { color: var(--coral); background: #F3EAE7; }
+
+  /* ---------- BOTTOM DATA CONTROL ---------- */
+  aside.bottom { margin-top: 24px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; }
+  @media (max-width: 900px) { aside.bottom { grid-template-columns: 1fr; } }
+  
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .field label { font-size: 0.75rem; font-weight: 700; color: var(--ink-soft); letter-spacing: 0.02em; }
+  .field input[type=text], .field select {
+    padding: 12px; border: 1px solid #D1C9B8; border-radius: 10px;
+    font-size: 0.92rem; font-family: inherit; background: #fff; color: var(--ink);
+  }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  input[type=time] { padding: 11px 12px; border: 1px solid #D1C9B8; border-radius: 10px; font-size: 0.9rem; font-family: 'JetBrains Mono', monospace; background: #fff; }
+  
+  .check-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 20px; font-size: 0.88rem; cursor: pointer; }
+  .check-row input { width: 18px; height: 18px; cursor: pointer; }
+  
+  button[type=submit] {
+    width: 100%; padding: 14px; border-radius: 10px; background: var(--ink); color: var(--surface);
+    font-weight: 700; font-size: 0.95rem; transition: opacity .2s;
+  }
+  button[type=submit]:hover { opacity: 0.9; }
+  .form-msg { margin-top: 12px; font-size: 0.8rem; font-weight: 500; min-height: 1.2em; }
+
+  .integ-btn {
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px; border-radius: 10px; font-weight: 700; font-size: 0.9rem;
+    margin-bottom: 12px; border: 1px solid #D1C9B8; background: #fff; color: var(--ink);
+    transition: background .2s;
+  }
+  .integ-btn:hover { background: #EFE9DC; }
+  .integ-note { font-size: 0.75rem; color: var(--ink-soft); line-height: 1.6; }
+  
+  footer.credit { text-align: center; color: var(--ink-soft); font-size: 0.75rem; margin-top: 48px; opacity: 0.5; }
+  
+  /* TOAST */
+  .toast {
+    position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: var(--surface); padding: 14px 24px;
+    border-radius: 999px; font-size: 0.88rem; font-weight: 500; opacity: 0; pointer-events: none;
+    transition: opacity .3s, transform .3s; z-index: 100; box-shadow: 0 12px 36px rgba(0,0,0,0.4);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="clock-block">
+      <div id="clock">00:00<span class="sec">00</span></div>
+      <div id="date-line">—</div>
+    </div>
+    <div class="status-block">
+      <div class="status-eyebrow" id="status-eyebrow">현재 시간대</div>
+      <div id="status-message">시스템 로드 중…</div>
+      <div id="status-sub"></div>
+    </div>
+    <div class="perm-row">
+      <button id="btn-notification" data-state="default">🔔 알림 활성화</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel" id="panel-timeline">
+      <div class="panel-head">
+        <div>
+          <h2>오늘의 고정 일과</h2>
+          <p class="panel-sub">학교 시간표 기반 기본 타임라인 루틴</p>
+        </div>
+        <button class="ghost-btn" id="btn-toggle-fixed-form">+ 루틴 추가</button>
+      </div>
+
+      <div class="mini-form" id="fixed-form">
+        <input type="text" id="fixed-name" placeholder="예: 1교시 국어">
+        <input type="time" id="fixed-start">
+        <input type="time" id="fixed-end">
+        <button id="fixed-save">확인</button>
+      </div>
+
+      <ul id="timeline-list"></ul>
+    </section>
+
+    <section class="panel" id="panel-cards">
+      <div class="panel-head">
+        <div>
+          <h2>동적 등록 일정</h2>
+          <p class="panel-sub">우선순위 가중치가 반영된 개별 일정 카드</p>
+        </div>
+      </div>
+      <div id="schedule-cards"></div>
+    </section>
+  </main>
+
+  <aside class="bottom">
+    <section class="panel">
+      <h2>새 유동 일정 등록</h2>
+      <p class="panel-sub">로컬 데이터 저장소에 동적 스케줄을 기록합니다</p>
+
+      <form id="schedule-form">
+        <div class="field">
+          <label for="sch-name">일정 스케줄 명칭</label>
+          <input type="text" id="sch-name" placeholder="예: 수학 오답노트 작성" required>
+        </div>
+
+        <div class="row2">
+          <div class="field">
+            <label for="sch-start">시작 시간</label>
+            <input type="time" id="sch-start" required>
+          </div>
+          <div class="field">
+            <label for="sch-end">종료 시간</label>
+            <input type="time" id="sch-end" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="sch-priority">우선순위 가중치</label>
+          <select id="sch-priority">
+            <option value="high">높음 (High)</option>
+            <option value="mid" selected>보통 (Medium)</option>
+            <option value="low">낮음 (Low)</option>
+          </select>
+        </div>
+
+        <label class="check-row">
+          <input type="checkbox" id="sch-alert" checked>
+          스케줄 시작 시 푸시 알림 발송
+        </label>
+
+        <button type="submit">인터페이스 시스템에 저장</button>
+        <p class="form-msg" id="form-msg"></p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>외부 에코시스템 연동</h2>
+      <p class="panel-sub">기본 탑재 달력 애플리케이션과의 데이터 동기화</p>
+
+      <button class="integ-btn" id="btn-google-sync">📅 Google 캘린더 연동 검토</button>
+      <button class="integ-btn" id="btn-export-ics">⤓ 표준 .ics 데이터 파일 내보내기</button>
+
+      <p class="integ-note">
+        * 구글 캘린더 연동 시스템은 분석된 직전 혹은 진행 중인 일정을 외부 타임라인 파라미터로 매핑하여 동적 링크를 생성합니다.<br>
+        * ICS 내보내기 커널은 전역 스케줄 객체를 IETF RFC 5545 표준 포맷으로 컴파일하여 다바이스 로컬 저장소로 파싱합니다.
+      </p>
+    </section>
+  </aside>
+
+  <footer class="credit">StudyFlow 2026 Core Environment · PWA 오프라인 샌드박스 탑재</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  const LS_FIXED = "studyflow_fixed_v2";
+  const LS_SCHED = "studyflow_sched_v2";
+  const LS_NOTIFIED = "studyflow_notified_v2";
+
+  function loadJSON(key, fallback){
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch(e) { return fallback; }
+  }
+  function saveJSON(key, value){
+    localStorage.setItem(key, JSON.stringify(value));
+  }
+
+  const defaultFixed = [
+    {id:"f1", name:"등교 루틴", start:"08:00", end:"08:30"},
+    {id:"f2", name:"오전 정규 교시 수업", start:"08:30", end:"12:30"},
+    {id:"f3", name:"점심 식사 및 휴식", start:"12:30", end:"13:20"},
+    {id:"f4", name:"오후 정규 교시 수업", start:"13:20", end:"16:10"},
+    {id:"f5", name:"청소 및 종례 프로세스", start:"16:10", end:"16:30"},
+    {id:"f6", name:"집중 자율 학습실", start:"18:00", end:"21:30"}
+  ];
+
+  let fixedSchedule = loadJSON(LS_FIXED, defaultFixed);
+  let userSchedules = loadJSON(LS_SCHED, []);
+  let notifiedToday = loadJSON(LS_NOTIFIED, {date:"", ids:[]});
+
+  function uid(prefix){
+    return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  }
+
+  function pad(n){ return n.toString().padStart(2,"0"); }
+  function toMinutes(hhmm){
+    const [h,m] = hhmm.split(":").map(Number);
+    return h*60+m;
+  }
+  function nowMinutes(d){ return d.getHours()*60 + d.getMinutes(); }
+
+  const WEEKDAY_KO = ["일","월","화","수","목","금","토"];
+
+  const clockEl = document.getElementById("clock");
+  const dateLine = document.getElementById("date-line");
+  const statusMsg = document.getElementById("status-message");
+  const statusSub = document.getElementById("status-sub");
+  const statusEyebrow = document.getElementById("status-eyebrow");
+
+  function colorForFixedName(name){
+    if(/학습|공부|자율|오답/.test(name)) return "#E8A33D"; 
+    if(/휴식|점심|식사|종례/.test(name)) return "#6B8E76"; 
+    return "#7D93C2";
+  }
+
+  function updateClock(){
+    const now = new Date();
+    const hh = pad(now.getHours());
+    const mm = pad(now.getMinutes());
+    const ss = pad(now.getSeconds());
+    clockEl.innerHTML = hh+":"+mm+'<span class="sec">'+ss+"</span>";
+    dateLine.textContent = now.getFullYear()+"."+pad(now.getMonth()+1)+"."+pad(now.getDate())+" ("+WEEKDAY_KO[now.getDay()]+") "+hh+":"+mm+":"+ss;
+
+    const curMin = nowMinutes(now);
+    const activeFixed = fixedSchedule.find(f => curMin >= toMinutes(f.start) && curMin < toMinutes(f.end));
+
+    if(activeFixed){
+      statusEyebrow.textContent = "현재 활성 타임 슬롯";
+      statusMsg.textContent = "현재는 [" + activeFixed.name + "] 시간입니다";
+      const remain = toMinutes(activeFixed.end) - curMin;
+      statusSub.textContent = "인터페이스 타임라인 종료까지 " + remain + "분 남음";
+      const c = colorForFixedName(activeFixed.name);
+      document.documentElement.style.setProperty("--slot-color", c);
+      document.body.classList.add("slot-active");
+    } else {
+      statusEyebrow.textContent = "현재 활성 타임 슬롯";
+      statusMsg.textContent = "현재 대기 모드 (지정 루틴 없음)";
+      const upcoming = fixedSchedule
+        .map(f=>({...f, diff: toMinutes(f.start)-curMin}))
+        .filter(f=>f.diff>0)
+        .sort((a,b)=>a.diff-b.diff)[0];
+      statusSub.textContent = upcoming ? (upcoming.name + " 진입까지 " + upcoming.diff + "분 남음") : "오늘 예정된 고정 루틴이 완료되었습니다";
+      document.documentElement.style.setProperty("--slot-color", "#7D93C2");
+      document.body.classList.add("slot-active");
+    }
+
+    checkNotifications(now);
+  }
+
+  const timelineList = document.getElementById("timeline-list");
+
+  function renderTimeline(){
+    const now = new Date();
+    const curMin = nowMinutes(now);
+    const sorted = [...fixedSchedule].sort((a,b)=>toMinutes(a.start)-toMinutes(b.start));
+
+    if(sorted.length === 0){
+      timelineList.innerHTML = '<p class="empty-note">커널에 바인딩된 고정 루틴이 없습니다.</p>';
+      return;
+    }
+
+    timelineList.innerHTML = sorted.map(f=>{
+      const s = toMinutes(f.start), e = toMinutes(f.end);
+      const isNow = curMin>=s && curMin<e;
+      const isDone = curMin>=e;
+      return '<li class="tl-item '+(isNow?"is-now":"")+' '+(isDone?"is-done":"")+'" data-id="'+f.id+'">'
+        + '<button class="tl-del" data-id="'+f.id+'">✕</button>'
+        + '<div class="tl-time">'+f.start+' – '+f.end+'</div>'
+        + '<div class="tl-name">'+escapeHTML(f.name)+(isNow?'<span class="tl-now-label">● 인프라 활성화</span>':'')+'</div>'
+        + '<span class="tl-tag">'+(isDone?"완료됨":isNow?"연속 실행중":"대기 스케줄")+'</span>'
+        + '</li>';
+    }).join("");
+  }
+
+  function escapeHTML(str){
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  const fixedFormBox = document.getElementById("fixed-form");
+  document.getElementById("btn-toggle-fixed-form").addEventListener("click", ()=>{
+    fixedFormBox.classList.toggle("open");
+  });
+
+  document.getElementById("fixed-save").addEventListener("click", ()=>{
+    const name = document.getElementById("fixed-name").value.trim();
+    const start = document.getElementById("fixed-start").value;
+    const end = document.getElementById("fixed-end").value;
+    
+    if(!name || !start || !end){
+      showToast("모든 시스템 파라미터를 입력하십시오");
+      return;
+    }
+    if(toMinutes(end) <= toMinutes(start)){
+      showToast("제한 조건 오류: 종료 시점은 시작 시점보다 미래여야 합니다");
+      return;
+    }
+    
+    fixedSchedule.push({id:uid("f"), name, start, end});
+    saveJSON(LS_FIXED, fixedSchedule);
+    document.getElementById("fixed-name").value="";
+    document.getElementById("fixed-start").value="";
+    document.getElementById("fixed-end").value="";
+    fixedFormBox.classList.remove("open");
+    renderTimeline();
+    showToast("고정 루틴 파라미터가 등록되었습니다");
+  });
+
+  timelineList.addEventListener("click", (e)=>{
+    const btn = e.target.closest(".tl-del");
+    if(!btn) return;
+    const id = btn.dataset.id;
+    fixedSchedule = fixedSchedule.filter(f=>f.id!==id);
+    saveJSON(LS_FIXED, fixedSchedule);
+    renderTimeline();
+  });
+
+  const cardsEl = document.getElementById("schedule-cards");
+  const prioRank = {high:0, mid:1, low:2};
+  const prioLabel = {high:"가중치: 높음", mid:"가중치: 보통", low:"가중치: 낮음"};
+
+  function renderCards(){
+    if(userSchedules.length===0){
+      cardsEl.innerHTML = '<p class="empty-note">스토리지에 캐싱된 가변 일정이 존재하지 않습니다</p>';
+      return;
+    }
+    const now = new Date();
+    const curMin = nowMinutes(now);
+
+    const sorted = [...userSchedules].sort((a,b)=>{
+      const pa = prioRank[a.priority] ?? 1;
+      const pb = prioRank[b.priority] ?? 1;
+      return pa !== pb ? pa-pb : toMinutes(a.start)-toMinutes(b.start);
+    });
+
+    cardsEl.innerHTML = sorted.map(s=>{
+      const isPast = curMin >= toMinutes(s.end);
+      const prioClass = s.priority==="high"?"priority-high":s.priority==="mid"?"priority-mid":"";
+      return '<div class="sched-card '+prioClass+' '+(isPast?"is-past":"")+'" data-id="'+s.id+'">'
+        + '<div class="sched-main">'
+        +   '<div class="sname">'+escapeHTML(s.name)+'</div>'
+        +   '<div class="stime">'+s.start+' – '+s.end+'</div>'
+        +   '<div class="sched-flags">'
+        +     '<span class="flag">'+prioLabel[s.priority]+'</span>'
+        +     (s.alert? '<span class="flag bell">푸시 알림</span>' : '')
+        +     (isPast? '<span class="flag">엔드포인트 만료</span>' : '')
+        +   '</div>'
+        + '</div>'
+        + '<button class="sched-del" data-id="'+s.id+'">✕</button>'
+        + '</div>';
+    }).join("");
+  }
+
+  cardsEl.addEventListener("click", (e)=>{
+    const btn = e.target.closest(".sched-del");
+    if(!btn) return;
+    const id = btn.dataset.id;
+    userSchedules = userSchedules.filter(s=>s.id!==id);
+    saveJSON(LS_SCHED, userSchedules);
+    renderCards();
+  });
+
+  const form = document.getElementById("schedule-form");
+  const formMsg = document.getElementById("form-msg");
+
+  form.addEventListener("submit", (e)=>{
+    e.preventDefault();
+    const name = document.getElementById("sch-name").value.trim();
+    const start = document.getElementById("sch-start").value;
+    const end = document.getElementById("sch-end").value;
+    const priority = document.getElementById("sch-priority").value;
+    const alert_ = document.getElementById("sch-alert").checked;
+
+    if(toMinutes(end) <= toMinutes(start)){
+      formMsg.style.color = "var(--coral)";
+      formMsg.textContent = "시간 구조화 런타임 오류: 종료 시간이 부적합합니다.";
+      return;
+    }
+
+    userSchedules.push({ id: uid("s"), name, start, end, priority, alert: alert_ });
+    saveJSON(LS_SCHED, userSchedules);
+    renderCards();
+
+    formMsg.style.color = "var(--sage)";
+    formMsg.textContent = "객체 '" + name + "'이 스토리지에 커밋되었습니다.";
+    form.reset();
+    document.getElementById("sch-alert").checked = true;
+    document.getElementById("sch-priority").value = "mid";
+
+    setTimeout(()=>{ if(formMsg.textContent.includes(name)) formMsg.textContent=""; }, 3000);
+  });
+
+  const btnNotif = document.getElementById("btn-notification");
+
+  function syncNotifButton(){
+    if(!("Notification" in window)){
+      btnNotif.textContent = "🔕 하드웨어 알림 미지원";
+      btnNotif.disabled = true;
+      btnNotif.dataset.state = "unsupported";
+      return;
+    }
+    const perm = Notification.permission;
+    if(perm === "granted"){
+      btnNotif.textContent = "📡 알림 엔진 커널 가동중";
+      btnNotif.style.background = "var(--sage)";
+      btnNotif.dataset.state = "granted";
+    } else if(perm === "denied"){
+      btnNotif.textContent = "🔕 시스템 차단됨 (권한 필요)";
+      btnNotif.style.background = "var(--coral)";
+      btnNotif.dataset.state = "denied";
+    } else {
+      btnNotif.textContent = "🔔 원격 푸시 알림 허용";
+      btnNotif.dataset.state = "default";
+    }
+  }
+
+  btnNotif.addEventListener("click", ()=>{
+    if(!("Notification" in window)) return;
+    if(Notification.permission === "default"){
+      Notification.requestPermission().then(()=>{
+        syncNotifButton();
+        showToast(Notification.permission==="granted" ? "알림 서브시스템이 부트스트랩되었습니다" : "접근 권한이 디클라인되었습니다");
+      });
+    }
+  });
+
+  function checkNotifications(now){
+    const currentDayKey = now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+    if(notifiedToday.date !== currentDayKey){
+      notifiedToday = {date:currentDayKey, ids:[]};
+    }
+    const curMin = nowMinutes(now);
+
+    userSchedules.forEach(s=>{
+      if(!s.alert || notifiedToday.ids.includes(s.id)) return;
+      if(toMinutes(s.start) <= curMin && curMin < toMinutes(s.end)){
+        fireNotification("StudyFlow 스케줄 트리거: " + s.name, s.start + " 과업이 진행 중입니다.");
+        notifiedToday.ids.push(s.id);
+      }
+    });
+
+    fixedSchedule.forEach(f=>{
+      const fid = "fixed:"+f.id;
+      if(notifiedToday.ids.includes(fid)) return;
+      if(toMinutes(f.start) <= curMin && curMin < toMinutes(f.end)){
+        fireNotification("정규 타임라인 트리거: " + f.name, f.start + " 루틴이 활성화되었습니다.");
+        notifiedToday.ids.push(fid);
+      }
+    });
+
+    saveJSON(LS_NOTIFIED, notifiedToday);
+  }
+
+  function fireNotification(title, body){
+    if("Notification" in window && Notification.permission === "granted"){
+      try { new Notification(title, {body, silent:false}); } catch(e){}
+    }
+    showToast(title);
+  }
+
+  document.addEventListener("visibilitychange", ()=>{
+    if(document.visibilityState === "visible"){
+      const now = new Date();
+      updateClock();
+      renderTimeline();
+      renderCards();
+      checkNotifications(now);
+      showToast("⏱️ 타임라인 동기화 보정 완료");
+    }
+  });
+
+  document.getElementById("btn-google-sync").addEventListener("click", ()=>{
+    if(userSchedules.length===0){
+      showToast("연동할 타깃 데이터 개체가 저장소에 없습니다");
+      return;
+    }
+    const now = new Date();
+    const curMin = nowMinutes(now);
+    
+    const upcoming = [...userSchedules]
+      .filter(s=>toMinutes(s.end) > curMin)
+      .sort((a,b)=>toMinutes(a.start)-toMinutes(b.start))[0] || userSchedules[0];
+
+    let targetDate = new Date();
+    if (toMinutes(upcoming.start) < curMin) {
+      targetDate.setDate(now.getDate() + 1); 
+    }
+    
+    const y=targetDate.getFullYear(), m=pad(targetDate.getMonth()+1), d=pad(targetDate.getDate());
+    const sStart = upcoming.start.replace(":","")+"00";
+    const sEnd = upcoming.end.replace(":","")+"00";
+    const dateStr = ""+y+m+d;
+    
+    const url = "https://calendar.google.com/calendar/render?action=TEMPLATE"
+      + "&text=" + encodeURIComponent("[StudyFlow] " + upcoming.name)
+      + "&dates=" + dateStr+"T"+sStart + "/" + dateStr+"T"+sEnd
+      + "&details=" + encodeURIComponent("StudyFlow 엔진에서 가중치를 동기화한 개체입니다. (우선도: "+prioLabel[upcoming.priority]+")");
+
+    window.open(url, "_blank");
+  });
+
+  document.getElementById("btn-export-ics").addEventListener("click", ()=>{
+    if(userSchedules.length===0 && fixedSchedule.length===0){
+      showToast("컴파일할 로컬 세그먼트가 비어있습니다");
+      return;
+    }
+    const now = new Date();
+    const y=now.getFullYear(), m=pad(now.getMonth()+1), d=pad(now.getDate());
+    const dateStr = ""+y+m+d;
+
+    function toICSTime(hhmm){ return dateStr + "T" + hhmm.replace(":","") + "00"; }
+    function escICS(t){ return t.replace(/([,;])/g,"\\$1"); }
+
+    let lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//StudyFlow//Core API v2.0//KO",
+      "CALSCALE:GREGORIAN"
+    ];
+
+    fixedSchedule.forEach(f=>{
+      lines.push(
+        "BEGIN:VEVENT",
+        "UID:"+f.id+"@studyflow.core",
+        "DTSTART:"+toICSTime(f.start),
+        "DTEND:"+toICSTime(f.end),
+        "SUMMARY:"+escICS(f.name),
+        "DESCRIPTION:고정 타임라인 루틴 세션",
+        "END:VEVENT"
+      );
+    });
+    userSchedules.forEach(s=>{
+      lines.push(
+        "BEGIN:VEVENT",
+        "UID:"+s.id+"@studyflow.core",
+        "DTSTART:"+toICSTime(s.start),
+        "DTEND:"+toICSTime(s.end),
+        "SUMMARY:"+escICS(s.name),
+        "DESCRIPTION:유동 제어 스케줄 ("+escICS(prioLabel[s.priority]||"")+")",
+        "END:VEVENT"
+      );
+    });
+    lines.push("END:VCALENDAR");
+
+    const blob = new Blob([lines.join("\r\n")], {type:"text/calendar;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "studyflow_kernel_data.ics";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast("RFC 5545 표준 컴파일 및 다운로드 완료");
+  });
+
+  let toastTimer = null;
+  function showToast(msg){
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>t.classList.remove("show"), 2600);
+  }
+
+  /* PWA 서비스 워커 등록 엔진 인터페이스 활성화 */
+  function deployServiceWorker() {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => console.log('StudyFlow 커널: 서비스 워커 등록 성공 scope:', reg.scope))
+          .catch(err => console.error('StudyFlow 커널: 서비스 워커 등록 실패:', err));
+      });
+    }
+  }
+
+  function init(){
+    syncNotifButton();
+    renderTimeline();
+    renderCards();
+    updateClock();
+    deployServiceWorker();
+    setInterval(()=>{
+      updateClock();
+    }, 1000);
+  }
+  init();
+})();
+</script>
+</body>
+</html>
